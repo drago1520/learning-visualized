@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MSRE Control Room</title>
+<meta name="description" content="Operate the Molten-Salt Reactor Experiment from a 3D model of its 1965 control room, driven by ORNL's validated dynamics model. Eight playable shifts, 1965–1969.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#0e1014; --fg:#ece6d8; --muted:#8f8a7a; --line:#2a2d36; --panel:rgba(12,14,20,.86);
+  --accent:#f0a63a; --hot:#ff6b45; --ok:#5fcf8a; --blue:#8fb8ff;
+  --display:'Fraunces',Georgia,serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:13px/1.45 var(--mono);overflow:hidden}
+#stage{position:absolute;inset:0}
+canvas{display:block}
+.ui{position:absolute;pointer-events:none}
+.top{left:16px;right:16px;top:0;padding-top:calc(12px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+h1{font:300 clamp(20px,2.8vw,30px)/1.05 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1 b{font-weight:500;color:var(--accent)}
+.sub{color:var(--muted);font-size:10.5px;margin-top:4px;letter-spacing:.06em;text-transform:uppercase}
+.views{pointer-events:auto;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:52vw}
+button{font:500 11.5px var(--mono);color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer;transition:border-color .15s,background .15s,transform .05s;backdrop-filter:blur(6px);user-select:none;-webkit-user-select:none;touch-action:none}
+button:hover{border-color:var(--muted)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:rgba(240,166,58,.16);border-color:var(--accent)}
+button.primary{background:rgba(95,207,138,.14);border-color:var(--ok)}
+button.down{transform:translateY(1px);background:rgba(143,184,255,.25);border-color:var(--blue)}
+button[disabled]{opacity:.35;cursor:default}
+/* readouts strip */
+.readouts{left:16px;top:calc(72px + env(safe-area-inset-top,0px));display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto;max-width:min(560px,calc(100vw - 32px))}
+.ro{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-width:84px;backdrop-filter:blur(6px)}
+.ro .l{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.ro .v{font:600 15px/1.2 var(--mono);font-variant-numeric:tabular-nums;margin-top:1px}
+.ro .v.warn{color:var(--accent)} .ro .v.bad{color:var(--hot)}
+#alarms{left:16px;top:calc(150px + env(safe-area-inset-top,0px));display:flex;flex-wrap:wrap;gap:5px;max-width:560px}
+#alarms span{background:rgba(240,166,58,.9);color:#1a1200;font:600 10.5px var(--mono);padding:3px 8px;border-radius:4px;animation:blink 1.1s steps(2) infinite}
+#alarms span.red{background:#d13a2e;color:#fff}
+@keyframes blink{50%{opacity:.55}}
+/* story card */
+.story{pointer-events:auto;left:16px;bottom:0;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100vw - 32px))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px 14px;backdrop-filter:blur(8px);display:flex;flex-direction:column;gap:8px;max-height:min(44vh,420px);overflow:auto;scrollbar-width:thin}
+.step{font-size:10px;color:var(--accent);letter-spacing:.1em;text-transform:uppercase}
+.card h2{font:500 19px/1.2 var(--display);margin:0;text-wrap:balance}
+.card p{margin:0}
+.prose{font:300 14.5px/1.45 var(--display);color:#d9d3c4}
+.prose.hint{border-left:3px solid var(--accent);padding-left:10px;color:var(--fg)}
+.obj{margin:2px 0 0;padding-left:20px;font:400 13px/1.4 var(--mono);color:var(--muted)}
+.obj li{margin:3px 0}
+.obj li.now{color:var(--fg)} .obj li.now::marker{color:var(--accent)}
+.obj li.done{color:var(--ok);text-decoration:line-through;text-decoration-color:rgba(95,207,138,.5)}
+.nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.muted{color:var(--muted);font-size:11px}
+kbd{font:500 11px var(--mono);background:#1c1f27;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px}
+#missions{display:flex;gap:4px;margin-bottom:6px;pointer-events:auto}
+#missions button{padding:4px 0;width:30px;text-align:center}
+#missions button.done{color:var(--ok)}
+/* controls */
+#controls{pointer-events:auto;right:16px;top:calc(72px + env(safe-area-inset-top,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:270px;display:flex;flex-direction:column;gap:8px;overflow:auto;scrollbar-width:thin;padding-right:2px}
+#controls.collapsed .grp{display:none}
+.grp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 10px 10px;backdrop-filter:blur(8px)}
+.grp .lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;display:flex;justify-content:space-between}
+.row{display:flex;gap:5px;margin-top:5px}
+.row button{flex:1;padding:7px 4px;text-align:center}
+.rod{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.rod .r{display:flex;flex-direction:column;gap:4px}
+.rod .r span{font-size:10px;color:var(--muted);text-align:center}
+button.scram{background:#8f1d16;border-color:#d13a2e;color:#fff;font-weight:600;padding:12px}
+button.scram.tripped{background:#d13a2e;animation:blink 1.1s steps(2) infinite}
+#setpt{font-variant-numeric:tabular-nums;color:var(--accent)}
+#toggle-controls{position:absolute;right:16px;top:calc(44px + env(safe-area-inset-top,0px));pointer-events:auto;display:none}
+/* log */
+#log{pointer-events:auto;position:absolute;left:16px;top:calc(190px + env(safe-area-inset-top,0px));width:min(560px,calc(100vw - 32px));max-height:0;overflow:hidden;transition:max-height .3s}
+#log.open{max-height:34vh}
+#logbody{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11px;overflow:auto;max-height:calc(34vh - 2px);scrollbar-width:thin}
+#logbody div{display:grid;grid-template-columns:62px 68px 1fr;gap:8px;padding:2px 0;border-bottom:1px solid rgba(42,45,54,.5)}
+#logbody .t{color:var(--muted)} #logbody .p{color:var(--blue)}
+#toast{position:absolute;left:50%;top:calc(80px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#1a1200;color:var(--accent);border:1px solid var(--accent);padding:8px 14px;border-radius:8px;font-weight:600;pointer-events:none;max-width:70vw;text-align:center}
+#tip{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:11px;pointer-events:none;z-index:5;max-width:260px}
+.legend{position:absolute;right:300px;bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:10.5px;color:var(--muted);pointer-events:none;text-align:right;line-height:1.5}
+@media (max-width:900px){
+  .views{max-width:40vw}
+  #controls{width:200px}
+  .legend{display:none}
+}
+@media (max-width:700px){
+  h1{font-size:18px} .sub{display:none}
+  .views{display:none}
+  .readouts{top:calc(50px + env(safe-area-inset-top,0px))}
+  .ro{min-width:70px;padding:4px 7px} .ro .v{font-size:13px}
+  #alarms{top:calc(118px + env(safe-area-inset-top,0px))}
+  .story{width:calc(100vw - 32px)} .card{max-height:36vh} .prose{font-size:14px}
+  #controls{left:16px;right:16px;width:auto;top:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-height:52vh;flex-direction:row;flex-wrap:wrap;align-content:flex-start}
+  #controls .grp{flex:1 1 45%}
+  #controls.collapsed{max-height:0;overflow:hidden}
+  #toggle-controls{display:block;top:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));right:16px;z-index:3}
+  .story{bottom:auto;top:calc(160px + env(safe-area-inset-top,0px))} .story .card{max-height:30vh}
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div class="ui top">
+  <div>
+    <h1>The <b>MSRE</b> control room</h1>
+    <div class="sub">Oak Ridge, Building 7503 · drag to orbit, scroll to zoom · press the console buttons</div>
+  </div>
+  <div class="views">
+    <button data-view="overview" class="on">Overview</button>
+    <button data-view="console">Console</button>
+    <button data-view="nuclear">Nuclear panels</button>
+    <button data-view="rodpanel">Rod positions</button>
+    <button data-view="graphic">Fuel loop</button>
+    <button data-view="load">Radiator / load</button>
+    <button data-view="temps">Temperatures</button>
+    <button data-view="salt">Drain tanks</button>
+    <button data-view="safety">Safety system</button>
+    <button data-view="gallery">Visitors' gallery</button>
+  </div>
+</div>
+
+<div class="ui readouts">
+  <div class="ro"><div class="l">Power</div><div class="v" id="r-power">—</div></div>
+  <div class="ro"><div class="l">Heat balance</div><div class="v" id="r-heat">—</div></div>
+  <div class="ro"><div class="l">Period</div><div class="v" id="r-period">∞</div></div>
+  <div class="ro"><div class="l">Reactivity</div><div class="v" id="r-rho">—</div></div>
+  <div class="ro"><div class="l">Outlet</div><div class="v" id="r-tout">—</div></div>
+  <div class="ro"><div class="l">Inlet</div><div class="v" id="r-tin">—</div></div>
+  <div class="ro"><div class="l">Radiator salt</div><div class="v" id="r-trad">—</div></div>
+  <div class="ro"><div class="l">Rods out (in)</div><div class="v" id="r-rods">—</div></div>
+  <div class="ro"><div class="l">Load</div><div class="v" id="r-load">—</div></div>
+  <div class="ro"><div class="l">Shift clock</div><div class="v" id="r-clock">00:00:00</div></div>
+  <button id="toggle-log" title="Shift logbook">Log</button>
+  <button id="ack" title="Acknowledge annunciators">Ack</button>
+</div>
+<div class="ui" id="alarms" hidden></div>
+<div id="log"><div id="logbody"></div></div>
+
+<div class="ui story">
+  <div id="missions"></div>
+  <div class="card" id="card"></div>
+</div>
+
+<button id="toggle-controls">Controls</button>
+<div class="ui" id="controls">
+  <div class="grp">
+    <div class="lbl"><span>Time</span><span>sim speed</span></div>
+    <div class="row"><button data-speed="0">❚❚</button><button data-speed="1">1×</button><button data-speed="4">4×</button><button data-speed="16">16×</button></div>
+  </div>
+  <div class="grp">
+    <div class="lbl"><span>Control rods</span><span>hold to move · 0.5 in/s</span></div>
+    <div class="rod">
+      <div class="r"><button data-act="rod1-out" data-hold>▲ OUT</button><span>ROD 1 · regulating</span><button data-act="rod1-in" data-hold>▼ IN</button></div>
+      <div class="r"><button data-act="rod2-out" data-hold>▲ OUT</button><span>ROD 2 · shim</span><button data-act="rod2-in" data-hold>▼ IN</button></div>
+      <div class="r"><button data-act="rod3-out" data-hold>▲ OUT</button><span>ROD 3 · shim</span><button data-act="rod3-in" data-hold>▼ IN</button></div>
+    </div>
+    <div class="row"><button data-act="scram" class="scram">SCRAM</button><button data-act="reset">RESET</button></div>
+  </div>
+  <div class="grp">
+    <div class="lbl"><span>Servo (rod 1)</span><span id="setpt">1225 °F</span></div>
+    <div class="row"><button data-act="servo">SERVO</button><button data-act="servomode">MODE: FLUX</button></div>
+    <div class="row"><button data-act="setpt-down" data-hold>− set point</button><button data-act="setpt-up" data-hold>+ set point</button></div>
+  </div>
+  <div class="grp">
+    <div class="lbl"><span>Load · radiator</span><span>S-24</span></div>
+    <div class="row"><button data-act="blower1">BLOWER 1</button><button data-act="blower3">BLOWER 3</button></div>
+    <div class="row"><button data-act="doors-up" data-hold>DOORS ▲</button><button data-act="doors-down" data-hold>DOORS ▼</button></div>
+    <div class="row"><button data-act="damper-close" data-hold>DAMPER CLOSE</button><button data-act="damper-open" data-hold>DAMPER OPEN</button></div>
+  </div>
+  <div class="grp">
+    <div class="lbl"><span>Salt systems</span><span>FV-103</span></div>
+    <div class="row"><button data-act="fuelpump">FUEL PUMP</button><button data-act="coolpump">COOLANT PUMP</button></div>
+    <div class="row"><button data-act="heaters">HEATERS</button><button data-act="thaw">THAW FV-103</button></div>
+    <div class="row"><button data-act="fill">FILL LOOP</button><button data-act="drain">DRAIN LOOP</button></div>
+  </div>
+</div>
+<div class="legend">Physics: ORNL MSRE dynamics model (Ball & Kerlin 1965 → Singh et al. 2018 → msrDynamics), ported to JS and checked against the Simulink output.<br>Room: ORNL-TM-729 Pt. IIA, ORNL photos 1966–68. Not an official ORNL product.</div>
+<div id="toast" hidden></div>
+<div id="tip" hidden></div>
+<select id="fuel" hidden><option value="U235">U-235</option><option value="U233">U-233</option></select>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
